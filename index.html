@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Organizer Pro - Excel Ready</title>
+    <style>
+        :root {
+            --primary: #1e293b;
+            --accent: #16a34a; /* Verde Excel */
+            --bg: #f8fafc;
+            --white: #ffffff;
+            --border: #e2e8f0;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: var(--primary); }
+        .container { max-width: 1100px; margin: 0 auto; }
+        
+        .setup-card { background: var(--white); padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin-bottom: 30px; border: 1px solid var(--border); }
+        h1 { margin-top: 0; color: #065f46; font-size: 1.5rem; border-bottom: 2px solid var(--bg); padding-bottom: 10px; }
+
+        .input-group { display: flex; flex-direction: column; gap: 15px; margin-bottom: 20px; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        label { font-weight: 600; font-size: 0.9rem; margin-bottom: 5px; display: block; }
+        input, select { padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; width: 100%; box-sizing: border-box; }
+        
+        .btn-group { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+        button { border: none; padding: 15px; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 1rem; color: white; }
+        .btn-generate { background: #2563eb; }
+        .btn-excel { background: var(--accent); display: none; } /* Escondido até gerar */
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        /* Estilização das Tabelas */
+        .grid-rodadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+        .rodada-table { background: var(--white); border-radius: 12px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 1px solid var(--border); }
+        .rodada-header { background: var(--primary); color: white; padding: 12px; text-align: center; font-weight: bold; }
+        
+        .jogo-row { display: grid; grid-template-columns: 70px 1fr 30px 1fr; align-items: center; padding: 12px; border-bottom: 1px solid var(--bg); }
+        .jogo-row:nth-child(even) { background-color: #f1f5f9; }
+        
+        .hora-badge { background: #dbeafe; color: #1e40af; padding: 4px 6px; border-radius: 6px; font-size: 0.75rem; font-weight: 800; text-align: center; }
+        .time-a { text-align: right; font-weight: 500; }
+        .time-b { text-align: left; font-weight: 500; }
+        .vs { color: #94a3b8; font-size: 0.7rem; text-align: center; font-weight: bold; }
+        .folga-row { background: #fff7ed; color: #9a3412; text-align: center; padding: 10px; font-size: 0.85rem; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="setup-card">
+        <h1>🏆 Gestão de Campeonato Pro</h1>
+        <div class="input-group">
+            <div>
+                <label>Times (separados por vírgula):</label>
+                <input type="text" id="times" placeholder="Time 1, Time 2, Time 3...">
+            </div>
+            <div class="row">
+                <div>
+                    <label>Horários (separados por vírgula):</label>
+                    <input type="text" id="horas" placeholder="08:00, 09:00">
+                </div>
+                <div>
+                    <label>Formato:</label>
+                    <select id="modo">
+                        <option value="1">Apenas Ida</option>
+                        <option value="2">Ida e Volta</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="btn-group">
+            <button class="btn-generate" onclick="gerarCampeonato()">Gerar Tabela</button>
+            <button id="btnExcel" class="btn-excel" onclick="exportarExcel()">Exportar Excel 📗</button>
+        </div>
+    </div>
+
+    <div id="resultado" class="grid-rodadas"></div>
+</div>
+
+<script>
+let dadosParaExcel = [];
+
+function gerarCampeonato() {
+    let inputT = document.getElementById('times').value.split(',').map(t => t.trim()).filter(t => t);
+    let inputH = document.getElementById('horas').value.split(',').map(h => h.trim()).filter(h => h);
+    let modo = document.getElementById('modo').value;
+
+    if(inputT.length < 2 || inputH.length === 0) {
+        alert("Preencha os campos!");
+        return;
+    }
+
+    if(inputT.length % 2 !== 0) inputT.push("FOLGA");
+
+    const n = inputT.length;
+    let rodadasIda = [];
+    let times = [...inputT];
+
+    for (let r = 0; r < n - 1; r++) {
+        let jogos = [];
+        for (let i = 0; i < n / 2; i++) {
+            jogos.push([times[i], times[n - 1 - i]]);
+        }
+        rodadasIda.push(jogos);
+        times.splice(1, 0, times.pop());
+    }
+
+    let todasRodadas = [...rodadasIda];
+    if(modo === "2") {
+        todasRodadas = todasRodadas.concat(rodadasIda.map(r => r.map(j => [j[1], j[0]])));
+    }
+
+    let html = "";
+    let hCursor = 0;
+    dadosParaExcel = []; 
+
+    todasRodadas.forEach((rodada, idx) => {
+        let jogosHtml = "";
+        let rodadaLabel = `RODADA ${idx + 1}`;
+        
+        rodada.forEach(jogo => {
+            if(jogo[0] !== "FOLGA" && jogo[1] !== "FOLGA") {
+                let hora = inputH[hCursor % inputH.length];
+                hCursor++;
+                
+                dadosParaExcel.push({ rodada: rodadaLabel, hora: hora, tA: jogo[0], tB: jogo[1], isFolga: false });
+
+                jogosHtml += `
+                    <div class="jogo-row">
+                        <div class="hora-badge">${hora}</div>
+                        <div class="time-a">${jogo[0]}</div>
+                        <div class="vs">VS</div>
+                        <div class="time-b">${jogo[1]}</div>
+                    </div>`;
+            } else {
+                let quemFolga = jogo[0] === "FOLGA" ? jogo[1] : jogo[0];
+                jogosHtml += `<div class="folga-row">☕ ${quemFolga} descansa</div>`;
+                dadosParaExcel.push({ rodada: rodadaLabel, hora: "--", tA: quemFolga, tB: "FOLGA", isFolga: true });
+            }
+        });
+
+        html += `<div class="rodada-table"><div class="rodada-header">${rodadaLabel}</div>${jogosHtml}</div>`;
+    });
+
+    document.getElementById('resultado').innerHTML = html;
+    document.getElementById('btnExcel').style.display = "block";
+}
+
+function exportarExcel() {
+    let csvContent = "\uFEFF"; 
+    // Cabeçalho com colunas vazias para preenchimento posterior
+    csvContent += "Rodada;Horário;Time Casa;Gols;x;Gols;Time Fora\n";
+    
+    dadosParaExcel.forEach(d => {
+        if(d.isFolga) {
+            csvContent += `${d.rodada};--;${d.tA}; ;FOLGA; ;--\n`;
+        } else {
+            // As colunas de "Gols" ficam vazias (; ;) para o Excel
+            csvContent += `${d.rodada};${d.hora};${d.tA}; ;x; ;${d.tB}\n`;
+        }
+    });
+
+    let blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    let url = URL.createObjectURL(blob);
+    let link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "tabela_jogos.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+</script>
+
+</body>
+</html>
